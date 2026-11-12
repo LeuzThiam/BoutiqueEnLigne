@@ -168,7 +168,9 @@ app.MapPost("/api/catalog/products", async (
     CancellationToken cancellationToken) =>
 {
     var product = await products.CreateAsync(request.Name, request.Price, request.Stock, request.CategoryId, request.ImageUrl, cancellationToken);
-    return Results.Created($"/api/catalog/products/{product.Slug}", product);
+    return product is null
+        ? Results.Conflict(new { message = "Un produit avec un nom trop proche existe déjà (même URL générée)." })
+        : Results.Created($"/api/catalog/products/{product.Slug}", product);
 })
 .RequireAuthorization("AdminOnly");
 

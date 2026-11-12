@@ -1,17 +1,29 @@
 using Catalog.Application;
 using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Infrastructure;
 
 public sealed class ProductAdminService(ApplicationDbContext dbContext) : IProductAdminService
 {
-    public async Task<ProductDto> CreateAsync(string name, decimal price, int stock, Guid categoryId, string? imageUrl, CancellationToken cancellationToken)
+    public async Task<ProductDto?> CreateAsync(string name, decimal price, int stock, Guid categoryId, string? imageUrl, CancellationToken cancellationToken)
     {
         var product = Product.Create(name, price, stock, categoryId, imageUrl);
         await dbContext.Products.AddAsync(product, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // Collision sur IX_Products_Slug : on détache l'entité pour qu'elle ne soit pas
+            // réessayée (et donc re-échoue) au prochain SaveChangesAsync de ce même DbContext.
+            dbContext.Entry(product).State = EntityState.Detached;
+            return null;
+        }
 
         return ToDto(product);
     }

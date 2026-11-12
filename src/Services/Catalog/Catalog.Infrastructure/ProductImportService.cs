@@ -58,6 +58,14 @@ public sealed class ProductImportService(
             }
 
             var created = await productAdminService.CreateAsync(external.Name, external.Price, external.Stock, categoryId, external.ImageUrl, cancellationToken);
+            if (created is null)
+            {
+                // Collision de slug avec un produit déjà importé sous un nom à la ponctuation
+                // légèrement différente (le nom lui-même n'a pas matché le dédoublonnage ci-dessus).
+                skipped++;
+                continue;
+            }
+
             await productAdminService.SetExternalDetailsAsync(created.Id, external, cancellationToken);
             existingProducts[external.Name] = created.Id;
             imported++;
