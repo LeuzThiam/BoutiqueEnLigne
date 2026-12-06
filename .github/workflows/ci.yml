@@ -5,6 +5,7 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -24,3 +25,24 @@ jobs:
 
       - name: Test
         run: dotnet test Ecommerce.slnx --no-build -c Release
+
+  deploy-catalog-api:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish Catalog.Api
+        run: dotnet publish src/Services/Catalog/Catalog.Api/Catalog.Api.csproj -c Release -o publish-catalog
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: app-boutiqueenligne-catalog-dev
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish-catalog
