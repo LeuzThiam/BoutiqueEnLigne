@@ -135,10 +135,12 @@ Sur push vers `main` (ou déclenchement manuel), le même workflow publie aussi 
 
 ## Déploiement Azure
 
-Les trois services backend tournent réellement sur Azure (pas seulement en local), dans le resource group `rg-boutiqueenligne-dev` (Sweden Central) :
+Tout le projet tourne réellement sur Azure (pas seulement en local), dans le resource group `rg-boutiqueenligne-dev` (Sweden Central) :
 
 | Service | Hébergement | URL |
 |---|---|---|
+| **Ecommerce.Web (le site)** | Container Apps | **https://ca-boutiqueenligne-web-dev.delightfulmoss-05961199.swedencentral.azurecontainerapps.io** |
+| Gateway | Container Apps | https://ca-boutiqueenligne-gateway-dev.delightfulmoss-05961199.swedencentral.azurecontainerapps.io |
 | Catalog.Api | App Service (Linux, tier gratuit F1) | https://app-boutiqueenligne-catalog-dev-a7fmhnf6eqa6fqbj.swedencentral-01.azurewebsites.net |
 | Identity.Api | Container Apps | https://ca-boutiqueenligne-identity-dev.delightfulmoss-05961199.swedencentral.azurecontainerapps.io |
 | Ordering.Api | Container Apps | https://ca-boutiqueenligne-ordering-dev.delightfulmoss-05961199.swedencentral.azurecontainerapps.io |
