@@ -1,6 +1,6 @@
 # Ecommerce
 
-[![CI](https://github.com/LeuzThiam/Ecommerce/actions/workflows/ci.yml/badge.svg)](https://github.com/LeuzThiam/Ecommerce/actions/workflows/ci.yml)
+[![CI](https://github.com/LeuzThiam/BoutiqueEnLigne/actions/workflows/ci.yml/badge.svg)](https://github.com/LeuzThiam/BoutiqueEnLigne/actions/workflows/ci.yml)
 
 Un site e-commerce construit comme une véritable architecture microservices, de zéro, avec .NET 10 / C# 14. Projet portfolio : chaque fonctionnalité est née d'une Issue GitHub avec ses scénarios Gherkin, implémentée avec sa propre couverture de tests, et vérifiée manuellement de bout en bout avant d'être mergée.
 
@@ -130,3 +130,23 @@ Au-delà des tests automatisés, chaque fonctionnalité a été vérifiée manue
 ## CI
 
 GitHub Actions restaure, compile et teste l'ensemble de la solution à chaque pull request et à chaque push sur `main`/`develop` - voir [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
+Sur push vers `main` (ou déclenchement manuel), le même workflow publie aussi Catalog.Api directement sur Azure App Service, et construit/pousse les images Docker d'Identity.Api et Ordering.Api vers GitHub Container Registry (privé). Le déploiement de ces deux derniers vers Azure Container Apps reste une étape manuelle (`az containerapp update --image ...`) : le tenant Azure for Students utilisé bloque la création de Service Principal/App Registration pour un compte étudiant standard, ce qui exclut `azure/login` (clé ou OIDC) pour ce step précis - limitation du tenant, pas du pipeline.
+
+## Déploiement Azure
+
+Les trois services backend tournent réellement sur Azure (pas seulement en local), dans le resource group `rg-boutiqueenligne-dev` (Sweden Central) :
+
+| Service | Hébergement | URL |
+|---|---|---|
+| Catalog.Api | App Service (Linux, tier gratuit F1) | https://app-boutiqueenligne-catalog-dev-a7fmhnf6eqa6fqbj.swedencentral-01.azurewebsites.net |
+| Identity.Api | Container Apps | https://ca-boutiqueenligne-identity-dev.delightfulmoss-05961199.swedencentral.azurecontainerapps.io |
+| Ordering.Api | Container Apps | https://ca-boutiqueenligne-ordering-dev.delightfulmoss-05961199.swedencentral.azurecontainerapps.io |
+
+- **Azure SQL Database** (serverless, auto-pause) — une base par service, comme en local.
+- **Azure Key Vault** (autorisation RBAC) pour tous les secrets (clé JWT, connection strings) ; chaque service y accède via son identité managée, jamais via une credential stockée.
+- **Application Insights** branché sur Catalog.Api (instrumentation codeless, aucun changement de code), avec un plafond d'ingestion de 1 Go/jour sur le workspace Log Analytics sous-jacent pour garantir un coût maximal fixe.
+
+### Infrastructure as Code
+
+L'ensemble de cette infrastructure est codifié en Bicep dans [`infra/`](infra) - serveur SQL et bases, Key Vault, App Service, Container Apps, Application Insights - et a été réellement appliqué via `az deployment group create` (pas seulement validé en `what-if`). Les vrais secrets (mot de passe SQL, clé JWT, token GitHub) sont des paramètres `@secure()` fournis au moment du déploiement, jamais committés.

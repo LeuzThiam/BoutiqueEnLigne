@@ -65,6 +65,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderingDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Jwt__SecretKey: ${JWT_SECRET_KEY}
       Services__CatalogApi: "http://catalog.api:8080"
       Stripe__SecretKey: ${STRIPE_SECRET_KEY}
       Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET}
@@ -94,6 +95,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       Gateway__BaseUrl: "http://gateway:8080"
+      Stripe__PublishableKey: ${STRIPE_PUBLISHABLE_KEY}
     ports:
       - "5001:8080"
     depends_on:

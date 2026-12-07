@@ -5,6 +5,7 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -24,3 +25,74 @@ jobs:
 
       - name: Test
         run: dotnet test Ecommerce.slnx --no-build -c Release
+
+  deploy-catalog-api:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish Catalog.Api
+        run: dotnet publish src/Services/Catalog/Catalog.Api/Catalog.Api.csproj -c Release -o publish-catalog
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: app-boutiqueenligne-catalog-dev
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish-catalog
+
+  build-and-push-identity-api:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Identity.Api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Services/Identity/Identity.Api/Dockerfile
+          push: true
+          tags: ghcr.io/leuzthiam/boutiqueenligne-identity-api:latest
+
+  build-and-push-ordering-api:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Ordering.Api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Services/Ordering/Ordering.Api/Dockerfile
+          push: true
+          tags: ghcr.io/leuzthiam/boutiqueenligne-ordering-api:latest
