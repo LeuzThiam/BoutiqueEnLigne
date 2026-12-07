@@ -162,5 +162,92 @@ resource orderingApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
   }
 }
 
+// Gateway n'a pas de secret propre : son routage vers les 3 API est codé en dur
+// (URLs HTTPS publiques) dans ocelot.Production.json, pas dans des variables
+// d'environnement - rien de sensible a y mettre.
+resource gatewayApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
+  name: 'ca-boutiqueenligne-gateway-dev'
+  location: location
+  properties: {
+    managedEnvironmentId: containerAppEnv.id
+    configuration: {
+      ingress: {
+        external: true
+        targetPort: 8080
+      }
+      registries: [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ]
+      secrets: [
+        { name: 'ghcr-pat', value: ghcrPat }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'gateway'
+          image: 'ghcr.io/leuzthiam/boutiqueenligne-gateway:latest'
+          env: [
+            { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
+// Ecommerce.Web ne parle jamais directement aux API - uniquement via Gateway,
+// dont l'URL n'est connue qu'une fois celui-ci cree (d'ou la dependance directe
+// sur gatewayApp ci-dessous).
+resource webApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
+  name: 'ca-boutiqueenligne-web-dev'
+  location: location
+  properties: {
+    managedEnvironmentId: containerAppEnv.id
+    configuration: {
+      ingress: {
+        external: true
+        targetPort: 8080
+      }
+      registries: [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ]
+      secrets: [
+        { name: 'ghcr-pat', value: ghcrPat }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'web'
+          image: 'ghcr.io/leuzthiam/boutiqueenligne-web:latest'
+          env: [
+            { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+            { name: 'Gateway__BaseUrl', value: 'https://${gatewayApp.properties.configuration.ingress.fqdn}' }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
 output identityAppFqdn string = identityApp.properties.configuration.ingress.fqdn
 output orderingAppFqdn string = orderingApp.properties.configuration.ingress.fqdn
+output gatewayAppFqdn string = gatewayApp.properties.configuration.ingress.fqdn
+output webAppFqdn string = webApp.properties.configuration.ingress.fqdn
