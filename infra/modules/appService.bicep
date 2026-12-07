@@ -10,6 +10,9 @@ param webAppName string
 @description('Key Vault URI (e.g. https://kv-name.vault.azure.net/), used to build Key Vault reference app settings')
 param keyVaultUri string
 
+@description('Application Insights connection string, pour activer le monitoring codeless (aucun changement de code requis)')
+param appInsightsConnectionString string
+
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: planName
   location: location
@@ -41,6 +44,16 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'Jwt__SecretKey'
           value: '@Microsoft.KeyVault(SecretUri=${keyVaultUri}secrets/Jwt--SecretKey/)'
+        }
+        {
+          name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+          value: appInsightsConnectionString
+        }
+        {
+          // Active l'instrumentation automatique (codeless) sur Linux App Service —
+          // aucun package/SDK a ajouter au code de Catalog.Api.
+          name: 'ApplicationInsightsAgent_EXTENSION_VERSION'
+          value: '~3'
         }
       ]
       connectionStrings: [

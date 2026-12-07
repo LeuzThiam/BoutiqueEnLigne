@@ -24,6 +24,7 @@ param ghcrUsername string = 'LeuzThiam'
 var sqlServerName = 'sql-boutiqueenligne-dev'
 var keyVaultName = 'kv-boutiqueenligne-dev'
 var catalogWebAppName = 'app-boutiqueenligne-catalog-dev'
+var logAnalyticsWorkspaceName = 'workspace-rgboutiqueenlignedevn8fo'
 
 // Key Vault Secrets User (rôle de lecture uniquement sur le plan de données)
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
@@ -54,6 +55,16 @@ module keyVault 'modules/keyvault.bicep' = {
   }
 }
 
+module monitoring 'modules/monitoring.bicep' = {
+  name: 'monitoring-deployment'
+  params: {
+    location: location
+    appInsightsName: 'appi-boutiqueenligne-dev'
+    logAnalyticsWorkspaceName: logAnalyticsWorkspaceName
+    dailyQuotaGb: 1
+  }
+}
+
 module appService 'modules/appService.bicep' = {
   name: 'appservice-deployment'
   params: {
@@ -61,6 +72,7 @@ module appService 'modules/appService.bicep' = {
     planName: 'plan-boutiqueenligne-dev'
     webAppName: catalogWebAppName
     keyVaultUri: keyVault.outputs.keyVaultUri
+    appInsightsConnectionString: monitoring.outputs.connectionString
   }
 }
 
@@ -77,11 +89,12 @@ resource keyVaultExisting 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
 }
 
 resource catalogAppKeyVaultAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  // Le nom de l'attribution de rôle doit être calculable au début du déploiement,
-  // mais le principalId d'une identité managée n'est connu qu'une fois le Web App
-  // réellement créé — le GUID est donc dérivé du nom du Web App (connu statiquement)
-  // à la place, pas du principalId lui-même.
-  name: guid(keyVaultExisting.id, catalogWebAppName, keyVaultSecretsUserRoleId)
+  // Cette attribution de rôle existe déjà réellement (créée manuellement en step 3,
+  // via `az role assignment create`, avant que ce Bicep n'existe) — on reprend son
+  // GUID exact pour que le déploiement l'adopte au lieu d'en créer une deuxième en
+  // double (Azure refuse deux attributions identiques pour le même principal+rôle+
+  // scope de toute façon : erreur "RoleAssignmentExists").
+  name: '2096f291-92f3-4373-9e39-ea0d90a5c37f'
   scope: keyVaultExisting
   properties: {
     principalId: appService.outputs.principalId
@@ -104,7 +117,7 @@ module containerApps 'modules/containerApps.bicep' = {
     // Réutilise le workspace Log Analytics auto-créé par Azure lors de la
     // création CLI initiale du Container Apps Environment, au lieu d'en créer
     // un deuxième en double.
-    existingLogAnalyticsWorkspaceName: 'workspace-rgboutiqueenlignedevn8fo'
+    existingLogAnalyticsWorkspaceName: logAnalyticsWorkspaceName
   }
 }
 

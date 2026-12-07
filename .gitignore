@@ -18,3 +18,9 @@ obj/
 .env
 .env.local
 .env.*.local
+
+## Azure deploiement local (contient des credentials / artefacts volumineux)
+*.PublishSettings
+publishprofile.xml
+publish-catalog/
+catalog-publish.zip
