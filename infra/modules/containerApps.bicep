@@ -26,6 +26,13 @@ param orderingConnectionString string
 @description('Base URL Ordering.Api uses to call Catalog.Api')
 param catalogApiUrl string
 
+@description('Adresse Gmail utilisee comme expediteur/compte SMTP pour les emails de confirmation Identity.Api')
+param smtpUsername string
+
+@secure()
+@description('Mot de passe d\'application Gmail (pas le vrai mot de passe du compte) pour le SMTP')
+param smtpPassword string
+
 @description('Nom du workspace Log Analytics déjà existant à réutiliser (auto-créé par Azure lors de la première création CLI du Container Apps Environment). Laisser vide pour en créer un nouveau.')
 param existingLogAnalyticsWorkspaceName string = ''
 
@@ -96,6 +103,7 @@ resource identityApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
         { name: 'ghcr-pat', value: ghcrPat }
         { name: 'jwt-secret-key', value: jwtSecretKey }
         { name: 'default-connection', value: identityConnectionString }
+        { name: 'smtp-password', value: smtpPassword }
       ]
     }
     template: {
@@ -107,6 +115,18 @@ resource identityApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
             { name: 'Jwt__SecretKey', secretRef: 'jwt-secret-key' }
             { name: 'ConnectionStrings__DefaultConnection', secretRef: 'default-connection' }
+            // Reference en avant vers gatewayApp (declare plus bas dans ce fichier) - valide en
+            // Bicep, qui construit le graphe de dependances a partir des references symboliques,
+            // pas de l'ordre d'ecriture. Sans ca, les liens de confirmation d'email pointeraient
+            // vers localhost (valeur par defaut cote code), inutilisables par un vrai utilisateur.
+            { name: 'PublicBaseUrl', value: 'https://${gatewayApp.properties.configuration.ingress.fqdn}' }
+            { name: 'Smtp__Host', value: 'smtp.gmail.com' }
+            { name: 'Smtp__Port', value: '587' }
+            { name: 'Smtp__UseSsl', value: 'true' }
+            { name: 'Smtp__Username', value: smtpUsername }
+            { name: 'Smtp__Password', secretRef: 'smtp-password' }
+            { name: 'Smtp__FromAddress', value: smtpUsername }
+            { name: 'Smtp__FromName', value: 'BoutiqueEnLigne' }
           ]
         }
       ]
