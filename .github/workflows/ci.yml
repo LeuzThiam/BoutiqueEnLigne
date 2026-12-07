@@ -96,3 +96,53 @@ jobs:
           file: src/Services/Ordering/Ordering.Api/Dockerfile
           push: true
           tags: ghcr.io/leuzthiam/boutiqueenligne-ordering-api:latest
+
+  build-and-push-gateway:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Gateway image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Gateway/Gateway/Dockerfile
+          push: true
+          tags: ghcr.io/leuzthiam/boutiqueenligne-gateway:latest
+
+  build-and-push-web:
+    needs: build-and-test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Ecommerce.Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Web/Ecommerce.Web/Dockerfile
+          push: true
+          tags: ghcr.io/leuzthiam/boutiqueenligne-web:latest

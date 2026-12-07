@@ -124,3 +124,5 @@ module containerApps 'modules/containerApps.bicep' = {
 output catalogApiUrl string = 'https://${appService.outputs.defaultHostName}'
 output identityApiUrl string = 'https://${containerApps.outputs.identityAppFqdn}'
 output orderingApiUrl string = 'https://${containerApps.outputs.orderingAppFqdn}'
+output gatewayUrl string = 'https://${containerApps.outputs.gatewayAppFqdn}'
+output webUrl string = 'https://${containerApps.outputs.webAppFqdn}'
