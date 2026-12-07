@@ -21,6 +21,13 @@ param ghcrPat string
 @description('GitHub username that owns the GHCR packages')
 param ghcrUsername string = 'LeuzThiam'
 
+@description('Adresse Gmail utilisee comme compte SMTP pour les emails de confirmation')
+param smtpUsername string
+
+@secure()
+@description('Mot de passe d\'application Gmail (jamais le vrai mot de passe du compte)')
+param smtpPassword string
+
 var sqlServerName = 'sql-boutiqueenligne-dev'
 var keyVaultName = 'kv-boutiqueenligne-dev'
 var catalogWebAppName = 'app-boutiqueenligne-catalog-dev'
@@ -114,6 +121,8 @@ module containerApps 'modules/containerApps.bicep' = {
     identityConnectionString: identityConnectionString
     orderingConnectionString: orderingConnectionString
     catalogApiUrl: 'https://${appService.outputs.defaultHostName}'
+    smtpUsername: smtpUsername
+    smtpPassword: smtpPassword
     // Réutilise le workspace Log Analytics auto-créé par Azure lors de la
     // création CLI initiale du Container Apps Environment, au lieu d'en créer
     // un deuxième en double.
