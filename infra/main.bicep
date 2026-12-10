@@ -28,6 +28,10 @@ param smtpUsername string
 @description('Mot de passe d\'application Gmail (jamais le vrai mot de passe du compte)')
 param smtpPassword string
 
+@secure()
+@description('Clé partagée protégeant les endpoints internes de stock entre Catalog.Api et Ordering.Api (Issue #62)')
+param internalApiKey string
+
 var sqlServerName = 'sql-boutiqueenligne-dev'
 var keyVaultName = 'kv-boutiqueenligne-dev'
 var catalogWebAppName = 'app-boutiqueenligne-catalog-dev'
@@ -59,6 +63,7 @@ module keyVault 'modules/keyvault.bicep' = {
     catalogConnectionString: catalogConnectionString
     identityConnectionString: identityConnectionString
     orderingConnectionString: orderingConnectionString
+    internalApiKey: internalApiKey
   }
 }
 
@@ -123,6 +128,7 @@ module containerApps 'modules/containerApps.bicep' = {
     catalogApiUrl: 'https://${appService.outputs.defaultHostName}'
     smtpUsername: smtpUsername
     smtpPassword: smtpPassword
+    internalApiKey: internalApiKey
     // Réutilise le workspace Log Analytics auto-créé par Azure lors de la
     // création CLI initiale du Container Apps Environment, au lieu d'en créer
     // un deuxième en double.

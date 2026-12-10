@@ -46,6 +46,13 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
           value: '@Microsoft.KeyVault(SecretUri=${keyVaultUri}secrets/Jwt--SecretKey/)'
         }
         {
+          // Protège /api/catalog/stock/reserve et /release (appelés uniquement par Ordering.Api,
+          // de service à service, voir Issue #62) - même valeur que Internal__ApiKey côté
+          // Ordering.Api (containerApps.bicep).
+          name: 'Internal__ApiKey'
+          value: '@Microsoft.KeyVault(SecretUri=${keyVaultUri}secrets/Internal--ApiKey/)'
+        }
+        {
           name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
           value: appInsightsConnectionString
         }

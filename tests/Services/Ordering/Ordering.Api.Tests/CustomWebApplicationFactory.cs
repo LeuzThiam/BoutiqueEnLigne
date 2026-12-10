@@ -20,6 +20,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     // d'environnement ci-dessous) permettent de générer ici des tokens que l'application
     // testée acceptera comme réellement valides.
     private const string TestJwtSecretKey = "test-secret-key-never-used-outside-of-tests-0123456789";
+    private const string TestInternalApiKey = "test-internal-api-key-never-used-outside-of-tests";
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     public FakeProductCatalogClient CatalogClient { get; } = new();
@@ -50,6 +51,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "Data Source=:memory:");
         Environment.SetEnvironmentVariable("Services__CatalogApi", "http://localhost");
         Environment.SetEnvironmentVariable("Jwt__SecretKey", TestJwtSecretKey);
+        Environment.SetEnvironmentVariable("Internal__ApiKey", TestInternalApiKey);
 
         builder.UseEnvironment("Testing");
 

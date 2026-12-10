@@ -38,6 +38,11 @@ var jwtSecretKey = builder.Configuration["Jwt:SecretKey"]
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "Ecommerce";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "Ecommerce";
 
+// Protège les endpoints internes de stock (appelés uniquement par Ordering.Api, sans JWT
+// utilisateur) par une clé partagée plutôt qu'un rôle (Issue #62).
+var internalApiKey = builder.Configuration["Internal:ApiKey"]
+    ?? throw new InvalidOperationException("Internal:ApiKey est requis — doit être identique sur Catalog.Api et Ordering.Api.");
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -264,20 +269,34 @@ app.MapGet("/api/catalog/admin/products/{id:guid}", async (
 .RequireAuthorization("AdminOnly");
 
 // Endpoints internes, appelés par Ordering.Api au moment du checkout — pas destinés aux clients.
+// Pas de JWT utilisateur sur cet appel de service à service : on vérifie une clé partagée plutôt
+// qu'un rôle (Issue #62).
 app.MapPost("/api/catalog/stock/reserve", async (
     ReserveStockRequest request,
+    HttpRequest httpRequest,
     IStockService stock,
     CancellationToken cancellationToken) =>
 {
+    if (httpRequest.Headers["X-Internal-Api-Key"] != internalApiKey)
+    {
+        return Results.Unauthorized();
+    }
+
     var reserved = await stock.TryReserveAsync(request.ProductId, request.Quantity, cancellationToken);
     return reserved ? Results.Ok() : Results.Conflict(new { message = "Stock insuffisant ou indisponible." });
 });
 
 app.MapPost("/api/catalog/stock/release", async (
     ReserveStockRequest request,
+    HttpRequest httpRequest,
     IStockService stock,
     CancellationToken cancellationToken) =>
 {
+    if (httpRequest.Headers["X-Internal-Api-Key"] != internalApiKey)
+    {
+        return Results.Unauthorized();
+    }
+
     await stock.ReleaseAsync(request.ProductId, request.Quantity, cancellationToken);
     return Results.Ok();
 });
