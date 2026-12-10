@@ -14,7 +14,7 @@ public interface IOrderingApiClient
 
     Task<OrderDto?> CheckoutAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, CancellationToken cancellationToken);
+    Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, Guid customerId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<OrderDto>> GetOrderHistoryAsync(string accessToken, CancellationToken cancellationToken);
 

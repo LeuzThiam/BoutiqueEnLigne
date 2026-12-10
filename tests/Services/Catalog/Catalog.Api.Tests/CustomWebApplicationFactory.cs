@@ -20,6 +20,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     // d'environnement ci-dessous) permettent de générer ici des tokens que l'application
     // testée acceptera comme réellement valides.
     private const string TestJwtSecretKey = "test-secret-key-never-used-outside-of-tests-0123456789";
+    public const string TestInternalApiKey = "test-internal-api-key-never-used-outside-of-tests";
 
     // "cache=shared" + un nom unique par instance de factory (pas juste ":memory:") : chaque
     // DbContext ouvre sa PROPRE connexion vers la même base en mémoire, au lieu de partager un
@@ -59,6 +60,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "Data Source=:memory:");
         Environment.SetEnvironmentVariable("Jwt__SecretKey", TestJwtSecretKey);
+        Environment.SetEnvironmentVariable("Internal__ApiKey", TestInternalApiKey);
 
         builder.UseEnvironment("Testing");
 

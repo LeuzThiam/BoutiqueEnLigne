@@ -8,14 +8,40 @@ public class StockReservationTests(CustomWebApplicationFactory factory) : IClass
 {
     // Ces tests portent sur la logique de réservation de stock, pas sur l'autorisation —
     // le client utilisé ici est authentifié en tant qu'administrateur pour pouvoir créer les
-    // produits nécessaires à chaque scénario.
+    // produits nécessaires à chaque scénario, et porte aussi la clé interne exigée par
+    // /stock/reserve et /stock/release (appel de service à service, cf. Issue #62).
     private readonly HttpClient _client = CreateAuthenticatedClient(factory);
 
     private static HttpClient CreateAuthenticatedClient(CustomWebApplicationFactory factory)
     {
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.GenerateToken("Administrator"));
+        client.DefaultRequestHeaders.Add("X-Internal-Api-Key", CustomWebApplicationFactory.TestInternalApiKey);
         return client;
+    }
+
+    [Fact]
+    public async Task Reserve_WithoutInternalApiKey_ReturnsUnauthorized()
+    {
+        var productId = await CreateProductAsync(stock: 5);
+        using var clientWithoutKey = factory.CreateClient();
+        clientWithoutKey.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.GenerateToken("Administrator"));
+
+        var response = await clientWithoutKey.PostAsJsonAsync("/api/catalog/stock/reserve", new { productId, quantity = 1 });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Release_WithoutInternalApiKey_ReturnsUnauthorized()
+    {
+        var productId = await CreateProductAsync(stock: 5);
+        using var clientWithoutKey = factory.CreateClient();
+        clientWithoutKey.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.GenerateToken("Administrator"));
+
+        var response = await clientWithoutKey.PostAsJsonAsync("/api/catalog/stock/release", new { productId, quantity = 1 });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

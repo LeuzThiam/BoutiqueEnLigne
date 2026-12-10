@@ -78,7 +78,7 @@ public class RefundTests(CustomWebApplicationFactory factory) : IClassFixture<Cu
     {
         var (customerId, orderId) = await CreateOrderAsync();
 
-        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{orderId}/payment-intent", null);
+        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{orderId}/payment-intent?customerId={customerId}", null);
         var intent = await intentResponse.Content.ReadFromJsonAsync<PaymentIntentDto>();
         var providerPaymentId = intent!.ClientSecret.Replace("_secret", "");
 

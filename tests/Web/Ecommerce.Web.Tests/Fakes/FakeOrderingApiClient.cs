@@ -37,7 +37,7 @@ public sealed class FakeOrderingApiClient : IOrderingApiClient
     public Task<OrderDto?> CheckoutAsync(Guid customerId, CancellationToken cancellationToken)
         => Task.FromResult(CheckoutResult);
 
-    public Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, CancellationToken cancellationToken)
+    public Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, Guid customerId, CancellationToken cancellationToken)
         => Task.FromResult(PaymentIntentResult);
 
     public Task<IReadOnlyList<OrderDto>> GetOrderHistoryAsync(string accessToken, CancellationToken cancellationToken)

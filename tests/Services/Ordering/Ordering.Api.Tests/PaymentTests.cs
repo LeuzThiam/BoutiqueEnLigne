@@ -52,7 +52,7 @@ public class PaymentTests(CustomWebApplicationFactory factory) : IClassFixture<C
         await _client.PostAsJsonAsync($"/api/ordering/cart/{customerId}/items", new { productId, quantity = 2 });
         var checkoutResponse = await _client.PostAsync($"/api/ordering/checkout/{customerId}", null);
         var order = await checkoutResponse.Content.ReadFromJsonAsync<OrderDto>();
-        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{order!.Id}/payment-intent", null);
+        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{order!.Id}/payment-intent?customerId={customerId}", null);
         var intent = await intentResponse.Content.ReadFromJsonAsync<PaymentIntentDto>();
         var providerPaymentId = intent!.ClientSecret.Replace("_secret", "");
 
@@ -94,7 +94,7 @@ public class PaymentTests(CustomWebApplicationFactory factory) : IClassFixture<C
         var checkoutResponse = await _client.PostAsync($"/api/ordering/checkout/{customerId}", null);
         var order = await checkoutResponse.Content.ReadFromJsonAsync<OrderDto>();
 
-        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{order!.Id}/payment-intent", null);
+        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{order!.Id}/payment-intent?customerId={customerId}", null);
         var intent = await intentResponse.Content.ReadFromJsonAsync<PaymentIntentDto>();
         var providerPaymentId = intent!.ClientSecret.Replace("_secret", "");
 

@@ -20,6 +20,10 @@ param identityConnectionString string
 @description('Ordering.Api connection string, stored as secret ConnectionStrings--Ordering')
 param orderingConnectionString string
 
+@secure()
+@description('Clé partagée protégeant les endpoints internes de stock (Catalog.Api / Ordering.Api), stored as secret Internal--ApiKey')
+param internalApiKey string
+
 // Modèle d'autorisation RBAC : personne (même pas celui qui déploie) n'a d'accès
 // au plan de données par défaut. L'accès est accordé séparément via des attributions
 // de rôle sur ce vault (voir main.bicep), pas via l'ancien modèle de politiques d'accès.
@@ -65,6 +69,14 @@ resource orderingConnSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   name: 'ConnectionStrings--Ordering'
   properties: {
     value: orderingConnectionString
+  }
+}
+
+resource internalApiKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: keyVault
+  name: 'Internal--ApiKey'
+  properties: {
+    value: internalApiKey
   }
 }
 

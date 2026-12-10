@@ -36,7 +36,8 @@ public sealed class CheckoutController(IOrderingApiClient orderingApiClient, ICo
             return View();
         }
 
-        var intent = await orderingApiClient.CreatePaymentIntentAsync(orderId, cancellationToken);
+        var customerId = CustomerCookie.GetEffectiveCustomerId(HttpContext);
+        var intent = await orderingApiClient.CreatePaymentIntentAsync(orderId, customerId, cancellationToken);
         ViewBag.OrderId = orderId;
         ViewBag.ClientSecret = intent.ClientSecret;
         ViewBag.PublishableKey = publishableKey;
