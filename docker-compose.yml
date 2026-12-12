@@ -71,11 +71,18 @@ services:
       Services__CatalogApi: "http://catalog.api:8080"
       Stripe__SecretKey: ${STRIPE_SECRET_KEY}
       Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET}
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__UseSsl: "false"
+      Smtp__FromAddress: noreply@ecommerce.local
+      Smtp__FromName: Ecommerce
     ports:
       - "5087:8080"
     depends_on:
       sqlserver:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   gateway:
     build:
