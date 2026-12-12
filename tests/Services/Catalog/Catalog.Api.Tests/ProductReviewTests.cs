@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Catalog.Application;
 
 namespace Catalog.Api.Tests;
 
@@ -66,6 +67,35 @@ public class ProductReviewTests(CustomWebApplicationFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task ReimportingProduct_PreservesCustomerSubmittedReview()
+    {
+        var productName = $"Produit-Reimport-{Guid.NewGuid()}";
+        factory.ImportSource.SetProducts(new ExternalProductDto(productName, 15m, 4, "Categorie-Reimport",
+            Reviews: [new ExternalReviewDto(5, "Avis dummy initial", "Dummy", "dummy@example.com", DateTime.UtcNow)]));
+        await _adminClient.PostAsync("/api/catalog/admin/products/import-dummy", null);
+
+        var listResponse = await _adminClient.GetAsync($"/api/catalog/admin/products?sort=name&page=1&pageSize=100&query={Uri.EscapeDataString(productName)}");
+        var page = await listResponse.Content.ReadFromJsonAsync<PagedResponse>();
+        var product = page!.Items.Single(p => p.Name == productName);
+
+        var customerClient = CreateAuthenticatedClient(factory, Guid.NewGuid(), "customer@example.com");
+        await customerClient.PostAsJsonAsync($"/api/catalog/products/{product.Id}/reviews",
+            new { rating = 5, comment = "Avis client réel", reviewerName = "Vrai Client" });
+
+        // Ré-import avec un avis dummy différent - ne doit remplacer que les avis importés.
+        factory.ImportSource.SetProducts(new ExternalProductDto(productName, 15m, 4, "Categorie-Reimport",
+            Reviews: [new ExternalReviewDto(3, "Avis dummy mis à jour", "Dummy2", "dummy2@example.com", DateTime.UtcNow)]));
+        await _adminClient.PostAsync("/api/catalog/admin/products/import-dummy", null);
+
+        var detailResponse = await _adminClient.GetAsync($"/api/catalog/products/{product.Slug}");
+        var detail = await detailResponse.Content.ReadFromJsonAsync<ProductResponse>();
+
+        Assert.Contains(detail!.Reviews!, r => r.ReviewerName == "Vrai Client");
+        Assert.Contains(detail.Reviews!, r => r.ReviewerName == "Dummy2");
+        Assert.DoesNotContain(detail.Reviews!, r => r.ReviewerName == "Dummy");
+    }
+
+    [Fact]
     public async Task SubmitReview_UnknownProduct_ReturnsNotFound()
     {
         var customerClient = CreateAuthenticatedClient(factory, Guid.NewGuid(), "client2@example.com");
@@ -96,4 +126,5 @@ public class ProductReviewTests(CustomWebApplicationFactory factory) : IClassFix
     private sealed record CategoryResponse(Guid Id, string Name);
     private sealed record ProductReviewResponse(Guid Id, int Rating, string Comment, string ReviewerName, string ReviewerEmail, DateTime ReviewedAtUtc);
     private sealed record ProductResponse(Guid Id, string Name, string Slug, decimal Price, int Stock, Guid CategoryId, bool IsActive, List<ProductReviewResponse>? Reviews);
+    private sealed record PagedResponse(List<ProductResponse> Items);
 }

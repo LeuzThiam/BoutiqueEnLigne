@@ -110,11 +110,12 @@ public sealed class Product
         _images = details.Images?.ToList() ?? [];
     }
 
-    // Remplace entièrement les avis plutôt que d'accumuler - un ré-import ne doit pas dupliquer
-    // les mêmes avis dummyjson à chaque exécution.
+    // Remplace seulement les avis importés (CustomerId null) plutôt que d'accumuler - un
+    // ré-import ne doit pas dupliquer les mêmes avis dummyjson à chaque exécution, mais ne doit
+    // jamais effacer les avis laissés par de vrais clients (Issue #68).
     public void ReplaceReviews(IEnumerable<(int Rating, string Comment, string ReviewerName, string ReviewerEmail, DateTime ReviewedAtUtc)> reviews)
     {
-        _reviews.Clear();
+        _reviews.RemoveAll(r => r.CustomerId is null);
         foreach (var review in reviews)
         {
             _reviews.Add(ProductReview.Create(review.Rating, review.Comment, review.ReviewerName, review.ReviewerEmail, review.ReviewedAtUtc));
