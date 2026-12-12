@@ -2,6 +2,9 @@
 
   <ItemGroup>
     <PackageReference Include="Ocelot" />
+    <!-- Ocelot dépend d'une version vulnérable de ce paquet (GHSA-ffhp-5cmr-mj35, Issue #65) -
+         référencée explicitement pour forcer la résolution vers la version corrigée. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" />
   </ItemGroup>
 
   <ItemGroup>
