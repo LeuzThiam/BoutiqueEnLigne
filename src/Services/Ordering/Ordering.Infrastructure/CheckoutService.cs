@@ -10,7 +10,7 @@ public sealed class CheckoutService(
     IProductCatalogClient catalogClient,
     IStockReservationClient stockClient) : IOrderService
 {
-    public async Task<OrderDto> CheckoutAsync(Guid customerId, CancellationToken cancellationToken)
+    public async Task<OrderDto> CheckoutAsync(Guid customerId, string? customerEmail, CancellationToken cancellationToken)
     {
         var cart = await cartRepository.GetByCustomerIdAsync(customerId, cancellationToken);
         if (cart is null || cart.Items.Count == 0)
@@ -41,7 +41,7 @@ public sealed class CheckoutService(
                 orderItems.Add(OrderItem.Create(product.Id, product.Name, product.Price, cartItem.Quantity));
             }
 
-            var order = Order.Create(customerId, orderItems);
+            var order = Order.Create(customerId, orderItems, customerEmail);
             await orderRepository.AddAsync(order, cancellationToken);
             await orderRepository.SaveChangesAsync(cancellationToken);
 

@@ -26,10 +26,28 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     public FakeProductCatalogClient CatalogClient { get; } = new();
     public FakeStockReservationClient StockClient { get; } = new();
     public FakePaymentGateway PaymentGateway { get; } = new();
+    public FakeEmailSender EmailSender { get; } = new();
 
     public string GenerateToken(Guid customerId, params string[] roles)
     {
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, customerId.ToString()) };
+        return BuildToken(claims, roles);
+    }
+
+    // Variante portant un claim "email" - nécessaire pour tester l'email de confirmation de
+    // commande (Issue #64), capturé au checkout depuis ce claim quand le client est authentifié.
+    public string GenerateTokenForEmail(Guid customerId, string email, params string[] roles)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, customerId.ToString()),
+            new(JwtRegisteredClaimNames.Email, email),
+        };
+        return BuildToken(claims, roles);
+    }
+
+    private static string BuildToken(List<Claim> claims, string[] roles)
+    {
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwtSecretKey));
@@ -78,6 +96,9 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IPaymentGateway>();
             services.AddSingleton<IPaymentGateway>(PaymentGateway);
+
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(EmailSender);
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();

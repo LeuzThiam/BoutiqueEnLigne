@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Ordering.Application;
 using Ordering.Domain;
@@ -10,6 +12,7 @@ public sealed class PaymentService(
     IPaymentRepository paymentRepository,
     IPaymentGateway paymentGateway,
     IStockReservationClient stockClient,
+    IEmailSender emailSender,
     ILogger<PaymentService> logger) : IPaymentService
 {
     public async Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, CancellationToken cancellationToken)
@@ -70,6 +73,17 @@ public sealed class PaymentService(
             case "payment_intent.succeeded":
                 payment.MarkAsSucceeded();
                 order?.MarkAsPaid();
+                if (order is not null && !string.IsNullOrWhiteSpace(order.CustomerEmail))
+                {
+                    // Le webhook Stripe est le seul moment où un paiement est authentifié
+                    // côté serveur (Issue #64) - jamais envoyé avant, ni depuis la page de
+                    // confirmation côté navigateur, qui n'a aucune valeur probante.
+                    await emailSender.SendAsync(
+                        order.CustomerEmail,
+                        $"Confirmation de votre commande #{order.Id:N}",
+                        BuildOrderConfirmationBody(order),
+                        cancellationToken);
+                }
                 break;
 
             case "payment_intent.payment_failed":
@@ -111,5 +125,20 @@ public sealed class PaymentService(
 
         await paymentRepository.SaveChangesAsync(cancellationToken);
         await orderRepository.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string BuildOrderConfirmationBody(Order order)
+    {
+        var body = new StringBuilder();
+        body.AppendLine($"Merci pour votre commande #{order.Id:N} !");
+        body.AppendLine();
+        foreach (var item in order.Items)
+        {
+            body.AppendLine($"- {item.ProductName} x{item.Quantity} : {item.Subtotal.ToString("C", CultureInfo.GetCultureInfo("fr-CA"))}");
+        }
+        body.AppendLine();
+        body.AppendLine($"Total : {order.Total.ToString("C", CultureInfo.GetCultureInfo("fr-CA"))}");
+
+        return body.ToString();
     }
 }

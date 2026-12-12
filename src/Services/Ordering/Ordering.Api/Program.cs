@@ -8,6 +8,7 @@ using Ordering.Application;
 using Ordering.Domain;
 using Ordering.Domain.Common;
 using Ordering.Infrastructure;
+using Ordering.Infrastructure.Emailing;
 using Ordering.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -49,6 +50,18 @@ builder.Services.AddOptions<StripeOptions>().Bind(builder.Configuration.GetSecti
 builder.Services.AddScoped<IPaymentGateway, StripePaymentGateway>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
+
+// En Production, l'email de confirmation de commande part réellement par SMTP (même pattern
+// qu'Identity.Api). Partout ailleurs (Development, Testing), on se contente de le logguer.
+if (builder.Environment.IsProduction())
+{
+    builder.Services.AddOptions<SmtpOptions>().Bind(builder.Configuration.GetSection(SmtpOptions.SectionName));
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender, DevelopmentEmailSender>();
+}
 
 // Licence Community QuestPDF — gratuite, requise par la bibliothèque dès le premier appel de
 // génération, peu importe l'environnement.
@@ -201,7 +214,13 @@ app.MapPost("/api/ordering/checkout/{customerId}", async (
         return Results.NotFound();
     }
 
-    var order = await orderService.CheckoutAsync(customerId, cancellationToken);
+    // null pour un checkout anonyme (Issue #6) - l'email ne sert qu'à la confirmation de
+    // commande (Issue #64), jamais à l'autorisation.
+    var customerEmail = principal.Identity?.IsAuthenticated == true
+        ? principal.FindFirstValue(ClaimTypes.Email)
+        : null;
+
+    var order = await orderService.CheckoutAsync(customerId, customerEmail, cancellationToken);
     return Results.Created($"/api/ordering/orders/{order.Id}", order);
 });
 
