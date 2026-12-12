@@ -46,9 +46,9 @@ public sealed class OrderingApiClient(HttpClient httpClient) : IOrderingApiClien
         return await response.Content.ReadFromJsonAsync<OrderDto>(cancellationToken);
     }
 
-    public async Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, CancellationToken cancellationToken)
+    public async Task<PaymentIntentDto> CreatePaymentIntentAsync(Guid orderId, Guid customerId, CancellationToken cancellationToken)
     {
-        var response = await httpClient.PostAsync($"/api/ordering/orders/{orderId}/payment-intent", null, cancellationToken);
+        var response = await httpClient.PostAsync($"/api/ordering/orders/{orderId}/payment-intent?customerId={customerId}", null, cancellationToken);
         if (response.StatusCode == HttpStatusCode.BadRequest)
         {
             throw new OrderingApiException(await ReadErrorMessageAsync(response, cancellationToken));

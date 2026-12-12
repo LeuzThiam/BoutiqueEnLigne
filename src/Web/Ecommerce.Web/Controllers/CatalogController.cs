@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using Ecommerce.Web.Clients;
+using Ecommerce.Web.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ecommerce.Web.Controllers;
@@ -32,4 +35,24 @@ public sealed class CatalogController(ICatalogApiClient catalogApiClient) : Cont
 
         return View(product);
     }
+
+    [HttpPost]
+    [Authorize]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitReview(Guid productId, string slug, int rating, string comment, string reviewerName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await catalogApiClient.SubmitReviewAsync(GetAccessToken(), productId, rating, comment, reviewerName, cancellationToken);
+            TempData["Success"] = "Merci pour votre avis !";
+        }
+        catch (CatalogApiException ex)
+        {
+            TempData["Error"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(Product), new { slug });
+    }
+
+    private string GetAccessToken() => User.FindFirstValue(WebClaimTypes.AccessToken)!;
 }

@@ -11,6 +11,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.ToTable("Orders");
         builder.HasKey(o => o.Id);
         builder.Property(o => o.CustomerId).IsRequired();
+        builder.Property(o => o.CustomerEmail).HasMaxLength(256);
         builder.Property(o => o.CreatedAtUtc).IsRequired();
 
         // Stockée en texte plutôt qu'en entier : lisible directement dans la base sans avoir

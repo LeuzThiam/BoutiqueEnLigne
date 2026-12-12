@@ -6,6 +6,15 @@
 <div class="page-container py-5">
     <a asp-controller="Catalog" asp-action="Index" class="d-inline-block mb-4 small">&larr; Retour au catalogue</a>
 
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success">@success</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
     <div class="row g-4 g-lg-5">
         <div class="col-md-5">
             <div class="product-card__media" style="aspect-ratio: 1; border-radius: var(--radius); font-size: 4rem;">
@@ -166,11 +175,14 @@
         </div>
     }
 
-    @if (Model.Reviews is { Count: > 0 })
-    {
-        <div class="mt-5" style="max-width: 640px;">
+    @{
+        var hasAlreadyReviewed = Model.Reviews?.Any(r => string.Equals(r.ReviewerEmail, User.Identity!.Name, StringComparison.OrdinalIgnoreCase)) == true;
+    }
+    <div class="mt-5" style="max-width: 640px;">
+        @if (Model.Reviews is { Count: > 0 })
+        {
             <span class="section-label d-block mb-3">Avis clients (@Model.Reviews.Count)</span>
-            <div class="d-flex flex-column gap-3">
+            <div class="d-flex flex-column gap-3 mb-4">
                 @foreach (var review in Model.Reviews.OrderByDescending(r => r.ReviewedAtUtc))
                 {
                     <div class="review-card">
@@ -182,6 +194,46 @@
                     </div>
                 }
             </div>
-        </div>
-    }
+        }
+
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            if (hasAlreadyReviewed)
+            {
+                <p class="text-muted small">Vous avez déjà laissé un avis pour ce produit.</p>
+            }
+            else
+            {
+                <form asp-controller="Catalog" asp-action="SubmitReview" method="post" class="d-flex flex-column gap-2">
+                    <input type="hidden" name="productId" value="@Model.Id" />
+                    <input type="hidden" name="slug" value="@Model.Slug" />
+                    <span class="section-label d-block">Laisser un avis</span>
+                    <div>
+                        <label class="form-label">Note</label>
+                        <select name="rating" class="form-select" style="width: auto;">
+                            @for (var i = 5; i >= 1; i--)
+                            {
+                                <option value="@i">@i / 5</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Votre nom</label>
+                        <input type="text" name="reviewerName" class="form-control" required maxlength="200" />
+                    </div>
+                    <div>
+                        <label class="form-label">Commentaire</label>
+                        <textarea name="comment" class="form-control" required maxlength="2000" rows="3"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary align-self-start">Envoyer mon avis</button>
+                </form>
+            }
+        }
+        else
+        {
+            <p class="text-muted small">
+                <a asp-controller="Account" asp-action="Login">Connectez-vous</a> pour laisser un avis sur ce produit.
+            </p>
+        }
+    </div>
 </div>

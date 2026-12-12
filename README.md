@@ -63,7 +63,7 @@ Voir [docs/adr](docs/adr) pour les décisions d'architecture documentées (autor
 
 ```bash
 cp .env.example .env
-# renseigner MSSQL_SA_PASSWORD, JWT_SECRET_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET dans .env
+# renseigner MSSQL_SA_PASSWORD, JWT_SECRET_KEY, INTERNAL_API_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET dans .env
 docker compose up --build
 ```
 
@@ -84,6 +84,7 @@ Prérequis : SDK .NET 10 (`global.json` fixe la version exacte), SQL Server Loca
 
 ```bash
 export Jwt__SecretKey="une-cle-partagee-par-tous-les-services"
+export Internal__ApiKey="une-cle-partagee-entre-catalog-et-ordering" # Catalog.Api et Ordering.Api seulement
 export Stripe__SecretKey="sk_test_..."       # Ordering.Api seulement
 export Stripe__WebhookSecret="whsec_..."     # Ordering.Api seulement
 

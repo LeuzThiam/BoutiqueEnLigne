@@ -8,6 +8,7 @@ using Ordering.Application;
 using Ordering.Domain;
 using Ordering.Domain.Common;
 using Ordering.Infrastructure;
+using Ordering.Infrastructure.Emailing;
 using Ordering.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,9 +30,15 @@ builder.Services.AddHttpClient<IProductCatalogClient, HttpProductCatalogClient>(
     client.BaseAddress = new Uri(catalogApiBaseUrl);
 });
 
+// Catalog.Api protège ses endpoints internes de stock par une clé partagée plutôt qu'un rôle,
+// puisque cet appel est fait de service à service et ne porte pas de JWT utilisateur (Issue #62).
+var internalApiKey = builder.Configuration["Internal:ApiKey"]
+    ?? throw new InvalidOperationException("Internal:ApiKey est requis — doit être identique sur Catalog.Api et Ordering.Api.");
+
 builder.Services.AddHttpClient<IStockReservationClient, HttpStockReservationClient>(client =>
 {
     client.BaseAddress = new Uri(catalogApiBaseUrl);
+    client.DefaultRequestHeaders.Add("X-Internal-Api-Key", internalApiKey);
 });
 
 builder.Services.AddScoped<ICartRepository, CartRepository>();
@@ -43,6 +50,18 @@ builder.Services.AddOptions<StripeOptions>().Bind(builder.Configuration.GetSecti
 builder.Services.AddScoped<IPaymentGateway, StripePaymentGateway>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
+
+// En Production, l'email de confirmation de commande part réellement par SMTP (même pattern
+// qu'Identity.Api). Partout ailleurs (Development, Testing), on se contente de le logguer.
+if (builder.Environment.IsProduction())
+{
+    builder.Services.AddOptions<SmtpOptions>().Bind(builder.Configuration.GetSection(SmtpOptions.SectionName));
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender, DevelopmentEmailSender>();
+}
 
 // Licence Community QuestPDF — gratuite, requise par la bibliothèque dès le premier appel de
 // génération, peu importe l'environnement.
@@ -117,20 +136,39 @@ app.UseAuthorization();
 // côté Web - voir Issue #6) : un visiteur non connecté doit pouvoir acheter. Seule la consultation
 // de l'historique (ci-dessous) exige une identité authentifiée, puisqu'un client sans compte n'a
 // justement rien à "retrouver" d'une visite à l'autre.
+//
+// Un visiteur anonyme prouve son droit sur ce customerId par la simple connaissance du GUID
+// (stocké uniquement dans son cookie, cf. CustomerCookie côté Web) - on ne peut pas vérifier son
+// identité autrement puisqu'il n'a pas de compte. Un visiteur authentifié, en revanche, ne doit
+// JAMAIS pouvoir agir pour un autre customerId que le sien, même s'il le connaît (ex. visible
+// côté vue admin) - sinon il peut lire/modifier le panier ou déclencher le checkout de n'importe
+// quel autre compte (Issue #62).
 app.MapGet("/api/ordering/cart/{customerId}", async (
     Guid customerId,
+    ClaimsPrincipal principal,
     ICartService cartService,
     CancellationToken cancellationToken) =>
 {
+    if (!CanActAsCustomer(customerId, principal))
+    {
+        return Results.NotFound();
+    }
+
     return Results.Ok(await cartService.GetAsync(customerId, cancellationToken));
 });
 
 app.MapPost("/api/ordering/cart/{customerId}/items", async (
     Guid customerId,
     AddCartItemRequest request,
+    ClaimsPrincipal principal,
     ICartService cartService,
     CancellationToken cancellationToken) =>
 {
+    if (!CanActAsCustomer(customerId, principal))
+    {
+        return Results.NotFound();
+    }
+
     return Results.Ok(await cartService.AddItemAsync(customerId, request.ProductId, request.Quantity, cancellationToken));
 });
 
@@ -138,27 +176,51 @@ app.MapPut("/api/ordering/cart/{customerId}/items/{productId}", async (
     Guid customerId,
     Guid productId,
     UpdateCartItemQuantityRequest request,
+    ClaimsPrincipal principal,
     ICartService cartService,
     CancellationToken cancellationToken) =>
 {
+    if (!CanActAsCustomer(customerId, principal))
+    {
+        return Results.NotFound();
+    }
+
     return Results.Ok(await cartService.UpdateQuantityAsync(customerId, productId, request.Quantity, cancellationToken));
 });
 
 app.MapDelete("/api/ordering/cart/{customerId}/items/{productId}", async (
     Guid customerId,
     Guid productId,
+    ClaimsPrincipal principal,
     ICartService cartService,
     CancellationToken cancellationToken) =>
 {
+    if (!CanActAsCustomer(customerId, principal))
+    {
+        return Results.NotFound();
+    }
+
     return Results.Ok(await cartService.RemoveItemAsync(customerId, productId, cancellationToken));
 });
 
 app.MapPost("/api/ordering/checkout/{customerId}", async (
     Guid customerId,
+    ClaimsPrincipal principal,
     IOrderService orderService,
     CancellationToken cancellationToken) =>
 {
-    var order = await orderService.CheckoutAsync(customerId, cancellationToken);
+    if (!CanActAsCustomer(customerId, principal))
+    {
+        return Results.NotFound();
+    }
+
+    // null pour un checkout anonyme (Issue #6) - l'email ne sert qu'à la confirmation de
+    // commande (Issue #64), jamais à l'autorisation.
+    var customerEmail = principal.Identity?.IsAuthenticated == true
+        ? principal.FindFirstValue(ClaimTypes.Email)
+        : null;
+
+    var order = await orderService.CheckoutAsync(customerId, customerEmail, cancellationToken);
     return Results.Created($"/api/ordering/orders/{order.Id}", order);
 });
 
@@ -258,11 +320,23 @@ app.MapGet("/api/ordering/admin/orders/{orderId:guid}", async (
 .RequireAuthorization("AdminOnly")
 .WithName("GetOrderAdmin");
 
+// customerId est transmis en query string (pas d'en-tête d'auth obligatoire : un checkout
+// anonyme doit pouvoir être payé) et revérifié ici contre le vrai propriétaire de la commande -
+// même logique de confiance que le panier ci-dessus (Issue #62).
 app.MapPost("/api/ordering/orders/{orderId}/payment-intent", async (
     Guid orderId,
+    Guid customerId,
+    ClaimsPrincipal principal,
+    IOrderRepository orderRepository,
     IPaymentService paymentService,
     CancellationToken cancellationToken) =>
 {
+    var order = await orderRepository.GetByIdAsync(orderId, cancellationToken);
+    if (order is null || order.CustomerId != customerId || !CanActAsCustomer(customerId, principal))
+    {
+        return Results.NotFound();
+    }
+
     return Results.Ok(await paymentService.CreatePaymentIntentAsync(orderId, cancellationToken));
 });
 
@@ -288,6 +362,9 @@ app.Run();
 
 static Guid GetCustomerId(ClaimsPrincipal principal) =>
     Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+static bool CanActAsCustomer(Guid customerId, ClaimsPrincipal principal) =>
+    principal.Identity?.IsAuthenticated != true || GetCustomerId(principal) == customerId;
 
 static OrderDto ToOrderDto(Order order, IReadOnlyList<Payment>? payments = null)
 {

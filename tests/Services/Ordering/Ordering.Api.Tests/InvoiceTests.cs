@@ -67,7 +67,7 @@ public class InvoiceTests(CustomWebApplicationFactory factory) : IClassFixture<C
         await _client.PostAsJsonAsync($"/api/ordering/cart/{customerId}/items", new { productId, quantity = 1 });
         var checkoutResponse = await _client.PostAsync($"/api/ordering/checkout/{customerId}", null);
         var order = (await checkoutResponse.Content.ReadFromJsonAsync<OrderDto>())!;
-        await PayOrderAsync(order.Id);
+        await PayOrderAsync(customerId, order.Id);
 
         // Le prix catalogue change APRÈS l'émission de la commande - l'OrderItem a déjà capturé
         // le prix payé (10) et ne le re-consulte jamais auprès du catalogue.
@@ -88,9 +88,9 @@ public class InvoiceTests(CustomWebApplicationFactory factory) : IClassFixture<C
         return await client.GetAsync(path);
     }
 
-    private async Task PayOrderAsync(Guid orderId)
+    private async Task PayOrderAsync(Guid customerId, Guid orderId)
     {
-        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{orderId}/payment-intent", null);
+        var intentResponse = await _client.PostAsync($"/api/ordering/orders/{orderId}/payment-intent?customerId={customerId}", null);
         var intent = await intentResponse.Content.ReadFromJsonAsync<PaymentIntentDto>();
         var providerPaymentId = intent!.ClientSecret.Replace("_secret", "");
 
@@ -105,7 +105,7 @@ public class InvoiceTests(CustomWebApplicationFactory factory) : IClassFixture<C
     private async Task<(Guid CustomerId, Guid OrderId)> CreateAndPayOrderAsync()
     {
         var (customerId, orderId) = await CreateOrderAsync();
-        await PayOrderAsync(orderId);
+        await PayOrderAsync(customerId, orderId);
         return (customerId, orderId);
     }
 

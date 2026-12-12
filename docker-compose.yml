@@ -52,6 +52,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=CatalogDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
       Jwt__SecretKey: ${JWT_SECRET_KEY}
+      Internal__ApiKey: ${INTERNAL_API_KEY}
     ports:
       - "5223:8080"
     depends_on:
@@ -66,14 +67,22 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Server=sqlserver;Database=OrderingDb;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
       Jwt__SecretKey: ${JWT_SECRET_KEY}
+      Internal__ApiKey: ${INTERNAL_API_KEY}
       Services__CatalogApi: "http://catalog.api:8080"
       Stripe__SecretKey: ${STRIPE_SECRET_KEY}
       Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET}
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__UseSsl: "false"
+      Smtp__FromAddress: noreply@ecommerce.local
+      Smtp__FromName: Ecommerce
     ports:
       - "5087:8080"
     depends_on:
       sqlserver:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
   gateway:
     build:

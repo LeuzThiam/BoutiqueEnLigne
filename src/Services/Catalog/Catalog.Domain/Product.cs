@@ -110,11 +110,12 @@ public sealed class Product
         _images = details.Images?.ToList() ?? [];
     }
 
-    // Remplace entièrement les avis plutôt que d'accumuler - un ré-import ne doit pas dupliquer
-    // les mêmes avis dummyjson à chaque exécution.
+    // Remplace seulement les avis importés (CustomerId null) plutôt que d'accumuler - un
+    // ré-import ne doit pas dupliquer les mêmes avis dummyjson à chaque exécution, mais ne doit
+    // jamais effacer les avis laissés par de vrais clients (Issue #68).
     public void ReplaceReviews(IEnumerable<(int Rating, string Comment, string ReviewerName, string ReviewerEmail, DateTime ReviewedAtUtc)> reviews)
     {
-        _reviews.Clear();
+        _reviews.RemoveAll(r => r.CustomerId is null);
         foreach (var review in reviews)
         {
             _reviews.Add(ProductReview.Create(review.Rating, review.Comment, review.ReviewerName, review.ReviewerEmail, review.ReviewedAtUtc));
@@ -177,6 +178,20 @@ public sealed class Product
         var variant = ProductVariant.Create(name, price, stock);
         _variants.Add(variant);
         return variant;
+    }
+
+    // Un seul avis par client et par produit (Issue #68) - contrairement à ReplaceReviews
+    // (import en masse), accumule sans jamais effacer les avis existants.
+    public ProductReview AddReview(Guid customerId, int rating, string comment, string reviewerName, string reviewerEmail)
+    {
+        if (_reviews.Any(r => r.CustomerId == customerId))
+        {
+            throw new DomainException("Vous avez déjà laissé un avis pour ce produit.");
+        }
+
+        var review = ProductReview.Create(rating, comment, reviewerName, reviewerEmail, DateTime.UtcNow, customerId);
+        _reviews.Add(review);
+        return review;
     }
 
     private static string GenerateSlug(string name)

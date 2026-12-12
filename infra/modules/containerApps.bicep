@@ -26,6 +26,10 @@ param orderingConnectionString string
 @description('Base URL Ordering.Api uses to call Catalog.Api')
 param catalogApiUrl string
 
+@secure()
+@description('Clé partagée protégeant les endpoints internes de stock de Catalog.Api (Issue #62) — même valeur que Internal__ApiKey côté Catalog.Api (appService.bicep)')
+param internalApiKey string
+
 @description('Adresse Gmail utilisee comme expediteur/compte SMTP pour les emails de confirmation Identity.Api')
 param smtpUsername string
 
@@ -159,6 +163,8 @@ resource orderingApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
         { name: 'ghcr-pat', value: ghcrPat }
         { name: 'jwt-secret-key', value: jwtSecretKey }
         { name: 'default-connection', value: orderingConnectionString }
+        { name: 'internal-api-key', value: internalApiKey }
+        { name: 'smtp-password', value: smtpPassword }
       ]
     }
     template: {
@@ -171,6 +177,14 @@ resource orderingApp 'Microsoft.App/containerApps@2023-11-02-preview' = {
             { name: 'Jwt__SecretKey', secretRef: 'jwt-secret-key' }
             { name: 'ConnectionStrings__DefaultConnection', secretRef: 'default-connection' }
             { name: 'Services__CatalogApi', value: catalogApiUrl }
+            { name: 'Internal__ApiKey', secretRef: 'internal-api-key' }
+            { name: 'Smtp__Host', value: 'smtp.gmail.com' }
+            { name: 'Smtp__Port', value: '587' }
+            { name: 'Smtp__UseSsl', value: 'true' }
+            { name: 'Smtp__Username', value: smtpUsername }
+            { name: 'Smtp__Password', secretRef: 'smtp-password' }
+            { name: 'Smtp__FromAddress', value: smtpUsername }
+            { name: 'Smtp__FromName', value: 'BoutiqueEnLigne' }
           ]
         }
       ]

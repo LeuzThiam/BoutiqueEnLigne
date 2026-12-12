@@ -20,15 +20,34 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     // d'environnement ci-dessous) permettent de générer ici des tokens que l'application
     // testée acceptera comme réellement valides.
     private const string TestJwtSecretKey = "test-secret-key-never-used-outside-of-tests-0123456789";
+    private const string TestInternalApiKey = "test-internal-api-key-never-used-outside-of-tests";
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     public FakeProductCatalogClient CatalogClient { get; } = new();
     public FakeStockReservationClient StockClient { get; } = new();
     public FakePaymentGateway PaymentGateway { get; } = new();
+    public FakeEmailSender EmailSender { get; } = new();
 
     public string GenerateToken(Guid customerId, params string[] roles)
     {
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, customerId.ToString()) };
+        return BuildToken(claims, roles);
+    }
+
+    // Variante portant un claim "email" - nécessaire pour tester l'email de confirmation de
+    // commande (Issue #64), capturé au checkout depuis ce claim quand le client est authentifié.
+    public string GenerateTokenForEmail(Guid customerId, string email, params string[] roles)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, customerId.ToString()),
+            new(JwtRegisteredClaimNames.Email, email),
+        };
+        return BuildToken(claims, roles);
+    }
+
+    private static string BuildToken(List<Claim> claims, string[] roles)
+    {
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwtSecretKey));
@@ -50,6 +69,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "Data Source=:memory:");
         Environment.SetEnvironmentVariable("Services__CatalogApi", "http://localhost");
         Environment.SetEnvironmentVariable("Jwt__SecretKey", TestJwtSecretKey);
+        Environment.SetEnvironmentVariable("Internal__ApiKey", TestInternalApiKey);
 
         builder.UseEnvironment("Testing");
 
@@ -76,6 +96,9 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IPaymentGateway>();
             services.AddSingleton<IPaymentGateway>(PaymentGateway);
+
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(EmailSender);
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureCreated();

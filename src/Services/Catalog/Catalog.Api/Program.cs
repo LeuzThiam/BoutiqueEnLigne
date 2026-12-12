@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using Catalog.Application;
 using Catalog.Application.Common;
@@ -24,6 +25,7 @@ builder.Services.AddScoped<IProductCatalog, EfProductCatalog>();
 builder.Services.AddScoped<ICategoryAdminService, CategoryAdminService>();
 builder.Services.AddScoped<IProductAdminService, ProductAdminService>();
 builder.Services.AddScoped<IStockService, StockService>();
+builder.Services.AddScoped<IProductReviewService, ProductReviewService>();
 
 builder.Services.AddHttpClient<IDummyProductImportSource, DummyJsonProductImportSource>(client =>
 {
@@ -37,6 +39,11 @@ var jwtSecretKey = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException("Jwt:SecretKey est requis — doit être identique sur Identity.Api, Catalog.Api et Ordering.Api.");
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "Ecommerce";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "Ecommerce";
+
+// Protège les endpoints internes de stock (appelés uniquement par Ordering.Api, sans JWT
+// utilisateur) par une clé partagée plutôt qu'un rôle (Issue #62).
+var internalApiKey = builder.Configuration["Internal:ApiKey"]
+    ?? throw new InvalidOperationException("Internal:ApiKey est requis — doit être identique sur Catalog.Api et Ordering.Api.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -219,6 +226,26 @@ app.MapPost("/api/catalog/products/{id:guid}/variants", async (
 })
 .RequireAuthorization("AdminOnly");
 
+// Email et customerId capturés depuis le JWT, jamais saisis côté client (même principe que
+// l'email de confirmation de commande, Issue #64) - un vrai client ne peut laisser qu'un avis
+// par produit (Issue #68).
+app.MapPost("/api/catalog/products/{productId:guid}/reviews", async (
+    Guid productId,
+    SubmitProductReviewRequest request,
+    ClaimsPrincipal principal,
+    IProductReviewService reviewService,
+    CancellationToken cancellationToken) =>
+{
+    var customerId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    var customerEmail = principal.FindFirstValue(ClaimTypes.Email)!;
+
+    var review = await reviewService.SubmitReviewAsync(
+        productId, customerId, customerEmail, request.Rating, request.Comment, request.ReviewerName, cancellationToken);
+
+    return review is null ? Results.NotFound() : Results.Created($"/api/catalog/products/by-id/{productId}", review);
+})
+.RequireAuthorization();
+
 // Peuple le catalogue avec des produits fictifs réalistes depuis dummyjson.com - pratique pour
 // une démo ou un environnement de dev, jamais appelé en conditions réelles par un client.
 app.MapPost("/api/catalog/admin/products/import-dummy", async (
@@ -264,20 +291,34 @@ app.MapGet("/api/catalog/admin/products/{id:guid}", async (
 .RequireAuthorization("AdminOnly");
 
 // Endpoints internes, appelés par Ordering.Api au moment du checkout — pas destinés aux clients.
+// Pas de JWT utilisateur sur cet appel de service à service : on vérifie une clé partagée plutôt
+// qu'un rôle (Issue #62).
 app.MapPost("/api/catalog/stock/reserve", async (
     ReserveStockRequest request,
+    HttpRequest httpRequest,
     IStockService stock,
     CancellationToken cancellationToken) =>
 {
+    if (httpRequest.Headers["X-Internal-Api-Key"] != internalApiKey)
+    {
+        return Results.Unauthorized();
+    }
+
     var reserved = await stock.TryReserveAsync(request.ProductId, request.Quantity, cancellationToken);
     return reserved ? Results.Ok() : Results.Conflict(new { message = "Stock insuffisant ou indisponible." });
 });
 
 app.MapPost("/api/catalog/stock/release", async (
     ReserveStockRequest request,
+    HttpRequest httpRequest,
     IStockService stock,
     CancellationToken cancellationToken) =>
 {
+    if (httpRequest.Headers["X-Internal-Api-Key"] != internalApiKey)
+    {
+        return Results.Unauthorized();
+    }
+
     await stock.ReleaseAsync(request.ProductId, request.Quantity, cancellationToken);
     return Results.Ok();
 });
@@ -291,6 +332,7 @@ record UpdateCategoryRequest(string Name);
 record CreateProductRequest(string Name, decimal Price, int Stock, Guid CategoryId, string? ImageUrl = null);
 record UpdateProductRequest(string Name, decimal Price, int Stock, Guid CategoryId, string? ImageUrl = null);
 record CreateProductVariantRequest(string Name, decimal Price, int Stock);
+record SubmitProductReviewRequest(int Rating, string Comment, string ReviewerName);
 record ReserveStockRequest(Guid ProductId, int Quantity);
 
 public partial class Program;
