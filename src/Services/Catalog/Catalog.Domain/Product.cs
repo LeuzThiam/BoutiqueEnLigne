@@ -179,6 +179,20 @@ public sealed class Product
         return variant;
     }
 
+    // Un seul avis par client et par produit (Issue #68) - contrairement à ReplaceReviews
+    // (import en masse), accumule sans jamais effacer les avis existants.
+    public ProductReview AddReview(Guid customerId, int rating, string comment, string reviewerName, string reviewerEmail)
+    {
+        if (_reviews.Any(r => r.CustomerId == customerId))
+        {
+            throw new DomainException("Vous avez déjà laissé un avis pour ce produit.");
+        }
+
+        var review = ProductReview.Create(rating, comment, reviewerName, reviewerEmail, DateTime.UtcNow, customerId);
+        _reviews.Add(review);
+        return review;
+    }
+
     private static string GenerateSlug(string name)
     {
         // Normalize en FormD sépare chaque lettre accentuée en "lettre de base" + "accent"

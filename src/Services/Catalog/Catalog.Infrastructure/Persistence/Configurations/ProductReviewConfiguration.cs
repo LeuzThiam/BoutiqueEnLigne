@@ -14,6 +14,7 @@ public sealed class ProductReviewConfiguration : IEntityTypeConfiguration<Produc
         // Même raison que ValueGeneratedNever() sur ProductVariant.Id : l'Id est généré par le
         // Domain (ProductReview.Create), pas par la base.
         builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.Property(r => r.CustomerId);
         builder.Property(r => r.Rating).IsRequired();
         builder.Property(r => r.Comment).IsRequired().HasMaxLength(2000);
         builder.Property(r => r.ReviewerName).IsRequired().HasMaxLength(200);

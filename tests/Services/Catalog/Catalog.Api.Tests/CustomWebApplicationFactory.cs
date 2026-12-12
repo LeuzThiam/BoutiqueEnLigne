@@ -39,6 +39,23 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     public string GenerateToken(params string[] roles)
     {
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString()) };
+        return BuildToken(claims, roles);
+    }
+
+    // Variante portant un customerId et un claim "email" explicites - nécessaire pour tester les
+    // avis produits (Issue #68), où le même client ne peut laisser qu'un seul avis par produit.
+    public string GenerateTokenForCustomer(Guid customerId, string email, params string[] roles)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, customerId.ToString()),
+            new(JwtRegisteredClaimNames.Email, email),
+        };
+        return BuildToken(claims, roles);
+    }
+
+    private static string BuildToken(List<Claim> claims, string[] roles)
+    {
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwtSecretKey));
