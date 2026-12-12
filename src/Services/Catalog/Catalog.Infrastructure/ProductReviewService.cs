@@ -1,5 +1,7 @@
 using Catalog.Application;
+using Catalog.Domain.Common;
 using Catalog.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Infrastructure;
@@ -24,7 +26,19 @@ public sealed class ProductReviewService(ApplicationDbContext dbContext) : IProd
         }
 
         var review = product.AddReview(customerId, rating, comment, reviewerName, customerEmail);
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // Rattrape la course entre deux requêtes concurrentes du même client qui passeraient
+            // toutes les deux la vérification en mémoire de Product.AddReview avant qu'aucune
+            // n'ait sauvegardé - l'index unique (ProductId, CustomerId) tranche en base.
+            dbContext.Entry(review).State = EntityState.Detached;
+            throw new DomainException("Vous avez déjà laissé un avis pour ce produit.");
+        }
 
         return new ProductReviewDto(review.Id, review.Rating, review.Comment, review.ReviewerName, review.ReviewerEmail, review.ReviewedAtUtc);
     }
