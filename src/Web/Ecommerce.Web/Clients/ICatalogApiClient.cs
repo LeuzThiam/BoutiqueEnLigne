@@ -50,4 +50,6 @@ public interface ICatalogApiClient
     Task<CategoryDto> CreateCategoryAsync(string accessToken, string name, CancellationToken cancellationToken);
 
     Task<CategoryDto?> UpdateCategoryAsync(string accessToken, Guid id, string name, CancellationToken cancellationToken);
+
+    Task SubmitReviewAsync(string accessToken, Guid productId, int rating, string comment, string reviewerName, CancellationToken cancellationToken);
 }

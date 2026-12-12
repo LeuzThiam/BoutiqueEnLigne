@@ -168,6 +168,19 @@ public sealed class CatalogApiClient(HttpClient httpClient) : ICatalogApiClient
         return await response.Content.ReadFromJsonAsync<CategoryDto>(cancellationToken);
     }
 
+    public async Task SubmitReviewAsync(string accessToken, Guid productId, int rating, string comment, string reviewerName, CancellationToken cancellationToken)
+    {
+        using var request = CreateAuthenticatedRequest(HttpMethod.Post, $"/api/catalog/products/{productId}/reviews", accessToken);
+        request.Content = JsonContent.Create(new { rating, comment, reviewerName });
+        var response = await httpClient.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            throw new CatalogApiException(await ReadErrorMessageAsync(response, cancellationToken));
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
     private async Task<ProductDto?> PostAdminActionAsync(string uri, string accessToken, CancellationToken cancellationToken)
     {
         using var request = CreateAuthenticatedRequest(HttpMethod.Post, uri, accessToken);

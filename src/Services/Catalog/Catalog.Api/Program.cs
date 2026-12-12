@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using Catalog.Application;
 using Catalog.Application.Common;
@@ -24,6 +25,7 @@ builder.Services.AddScoped<IProductCatalog, EfProductCatalog>();
 builder.Services.AddScoped<ICategoryAdminService, CategoryAdminService>();
 builder.Services.AddScoped<IProductAdminService, ProductAdminService>();
 builder.Services.AddScoped<IStockService, StockService>();
+builder.Services.AddScoped<IProductReviewService, ProductReviewService>();
 
 builder.Services.AddHttpClient<IDummyProductImportSource, DummyJsonProductImportSource>(client =>
 {
@@ -224,6 +226,26 @@ app.MapPost("/api/catalog/products/{id:guid}/variants", async (
 })
 .RequireAuthorization("AdminOnly");
 
+// Email et customerId capturés depuis le JWT, jamais saisis côté client (même principe que
+// l'email de confirmation de commande, Issue #64) - un vrai client ne peut laisser qu'un avis
+// par produit (Issue #68).
+app.MapPost("/api/catalog/products/{productId:guid}/reviews", async (
+    Guid productId,
+    SubmitProductReviewRequest request,
+    ClaimsPrincipal principal,
+    IProductReviewService reviewService,
+    CancellationToken cancellationToken) =>
+{
+    var customerId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    var customerEmail = principal.FindFirstValue(ClaimTypes.Email)!;
+
+    var review = await reviewService.SubmitReviewAsync(
+        productId, customerId, customerEmail, request.Rating, request.Comment, request.ReviewerName, cancellationToken);
+
+    return review is null ? Results.NotFound() : Results.Created($"/api/catalog/products/by-id/{productId}", review);
+})
+.RequireAuthorization();
+
 // Peuple le catalogue avec des produits fictifs réalistes depuis dummyjson.com - pratique pour
 // une démo ou un environnement de dev, jamais appelé en conditions réelles par un client.
 app.MapPost("/api/catalog/admin/products/import-dummy", async (
@@ -310,6 +332,7 @@ record UpdateCategoryRequest(string Name);
 record CreateProductRequest(string Name, decimal Price, int Stock, Guid CategoryId, string? ImageUrl = null);
 record UpdateProductRequest(string Name, decimal Price, int Stock, Guid CategoryId, string? ImageUrl = null);
 record CreateProductVariantRequest(string Name, decimal Price, int Stock);
+record SubmitProductReviewRequest(int Rating, string Comment, string ReviewerName);
 record ReserveStockRequest(Guid ProductId, int Quantity);
 
 public partial class Program;
